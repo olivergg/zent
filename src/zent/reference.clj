@@ -59,7 +59,8 @@
             "A repo preset may also declare one-shots only it runs: `{:one-shots {<name> {...}} :run [...]}`, `:run` "
             "being the vector above, naming them like any component. Each is a `:kind :one-shot` (implied), named "
             "`<preset>.<name>` (shown `<preset>/<name>`), private to its preset (no other may name or refer to it), "
-            "with a one-shot's keys but " (keys-str (into schema/catalog-only-keys schema/local-one-shot-refused))
-            ". Your presets can't declare any.")]))))
+            "with a one-shot's keys but " (keys-str schema/local-one-shot-refused)
+            " - its `:secret-env` included, read from the catalog's `:allow-secret-contexts` only, and overridable "
+            "like any `:secret-env` component's. Your presets can't declare any.")]))))
 
 (defn -main [] (println (markdown)))

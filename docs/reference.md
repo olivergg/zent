@@ -112,7 +112,7 @@ Scripts run once, ending done or failed (a seed, a replay, a purge).
 | `:env` | {string string} |  | Env vars for its build and run, {"VAR" "value"}. |
 | `:source-env` | map |  | Env vars set to a checkout dir, {VAR {:component \| :repo, :path}}: a :component's, as the preset runs it (its worktree, else its main worktree), or a :repo's main worktree, as it is on disk. |
 | `:allow-parallel` | boolean |  | Its local build or scripts run alongside other components' instead of one at a time. |
-| `:secret-env` | map |  | Env vars read from a k8s Secret at deploy time, {VAR {:context :namespace :secret :key}}: where to read, the catalog's only. Off until :use-secret-env. |
+| `:secret-env` | map |  | Env vars read from a k8s Secret at deploy time, {VAR {:context :namespace :secret :key}}: where to read, set where the component is defined, never by an override. Off until :use-secret-env. |
 | `:use-secret-env` | boolean |  | Read its :secret-env (false by default) - from a context the catalog's :allow-secret-contexts lists. |
 
 ## `:kind :process`
@@ -128,7 +128,7 @@ A long-lived command, in a checked-out repo and built first, or none (a kubectl 
 | `:source-env` | map |  | Env vars set to a checkout dir, {VAR {:component \| :repo, :path}}: a :component's, as the preset runs it (its worktree, else its main worktree), or a :repo's main worktree, as it is on disk. |
 | `:port` | int |  | The port it listens on: shown on its card and in its log. |
 | `:allow-parallel` | boolean |  | Its local build or scripts run alongside other components' instead of one at a time. |
-| `:secret-env` | map |  | Env vars read from a k8s Secret at deploy time, {VAR {:context :namespace :secret :key}}: where to read, the catalog's only. Off until :use-secret-env. |
+| `:secret-env` | map |  | Env vars read from a k8s Secret at deploy time, {VAR {:context :namespace :secret :key}}: where to read, set where the component is defined, never by an override. Off until :use-secret-env. |
 | `:use-secret-env` | boolean |  | Read its :secret-env (false by default) - from a context the catalog's :allow-secret-contexts lists. |
 
 ## `:kind :quarkus-app`
@@ -143,7 +143,7 @@ A Quarkus app: mvn package, then target/quarkus-app/quarkus-run.jar.
 | `:source-env` | map |  | Env vars set to a checkout dir, {VAR {:component \| :repo, :path}}: a :component's, as the preset runs it (its worktree, else its main worktree), or a :repo's main worktree, as it is on disk. |
 | `:jdk-home` | string |  | The JDK it's built (mvn package) and run with: JAVA_HOME and PATH. |
 | `:allow-parallel` | boolean |  | Its local build or scripts run alongside other components' instead of one at a time. |
-| `:secret-env` | map |  | Env vars read from a k8s Secret at deploy time, {VAR {:context :namespace :secret :key}}: where to read, the catalog's only. Off until :use-secret-env. |
+| `:secret-env` | map |  | Env vars read from a k8s Secret at deploy time, {VAR {:context :namespace :secret :key}}: where to read, set where the component is defined, never by an override. Off until :use-secret-env. |
 | `:use-secret-env` | boolean |  | Read its :secret-env (false by default) - from a context the catalog's :allow-secret-contexts lists. |
 
 ## In a preset
@@ -154,4 +154,4 @@ A preset names components, each with keys overriding its catalog entry:
 - your preset (`zent preset save`, the MCP's `save_preset`): only `:branch` `:context` `:deps` `:exclude` `:from` `:image` `:keep-warm` `:kind` `:mode` `:namespace` `:permanent` `:port` `:profiles` `:services` `:use-secret-env`;
 - on a component with a `:secret-env`, either one: only `:branch` `:deps` `:from` `:kind` `:mode` `:use-secret-env`.
 
-A repo preset may also declare one-shots only it runs: `{:one-shots {<name> {...}} :run [...]}`, `:run` being the vector above, naming them like any component. Each is a `:kind :one-shot` (implied), named `<preset>.<name>` (shown `<preset>/<name>`), private to its preset (no other may name or refer to it), with a one-shot's keys but `:allow-k8s-contexts` `:allow-secret-contexts` `:keep-warm` `:permanent` `:secret-env`. Your presets can't declare any.
+A repo preset may also declare one-shots only it runs: `{:one-shots {<name> {...}} :run [...]}`, `:run` being the vector above, naming them like any component. Each is a `:kind :one-shot` (implied), named `<preset>.<name>` (shown `<preset>/<name>`), private to its preset (no other may name or refer to it), with a one-shot's keys but `:allow-k8s-contexts` `:allow-secret-contexts` `:keep-warm` `:permanent` - its `:secret-env` included, read from the catalog's `:allow-secret-contexts` only, and overridable like any `:secret-env` component's. Your presets can't declare any.

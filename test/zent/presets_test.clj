@@ -28,9 +28,13 @@
            (presets/read-repo-spec :p "{:one-shots {:seed {:repo \"db\" :scripts [\"./s\"] :deps [:db] :attached-to :db}
                                                     :check {:repo \"db\" :scripts [\"./c\"] :deps [:seed]}}
                                         :run [:db :seed :check {:deps [:seed]}]}"))))
-  (testing "refused: another kind, catalog-only or lasting keys, an unknown key, :kind set in :run, a dotted name"
+  (testing "given a :secret-env, then it's kept: the preset defines the one-shot"
+    (is (= {"ID" {:context "c" :namespace "n" :secret "s" :key "k"}}
+           (get-in (presets/read-repo-spec :p "{:one-shots {:s {:repo \"r\" :secret-env {\"ID\" {:context \"c\" :namespace \"n\" :secret \"s\" :key \"k\"}}}} :run [:s]}")
+                   [:components :p.s :secret-env]))))
+  (testing "refused: another kind, the catalog's allowlists or lasting keys, an unknown key, :kind set in :run, a dotted name"
     (doseq [[text why] [["{:one-shots {:s {:kind :process :repo \"r\"}} :run [:s]}" #"only one-shots are local"]
-                        ["{:one-shots {:s {:repo \"r\" :secret-env {}}} :run [:s]}" #"not on a preset-local one-shot"]
+                        ["{:one-shots {:s {:repo \"r\" :allow-secret-contexts [\"prod\"]}} :run [:s]}" #"not on a preset-local one-shot"]
                         ["{:one-shots {:s {:repo \"r\" :permanent true}} :run [:s]}" #"not on a preset-local one-shot"]
                         ["{:one-shots {} :run [] :extra 1}" #"unknown key"]
                         ["{:one-shots {:s {:repo \"r\"}} :run [:s {:kind :process}]}" #"sets :kind on its own one-shot"]

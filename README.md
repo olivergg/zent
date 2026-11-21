@@ -229,8 +229,8 @@ catalog: the preset is then a map, `:run` the vector above.
 ```
 
 It is `<preset>.seed` to zent (`zent reload <preset>/seed`, or `seed` while that preset runs),
-private to its preset - no other may name it - and gone with it. What several presets share, or a
-one-shot reading secrets, stays in the catalog.
+private to its preset - no other may name it - and gone with it. What several presets share stays
+in the catalog. Its `:secret-env` reads only from the catalog's `:allow-secret-contexts`.
 
 Why EDN rather than JSON or YAML:
 
@@ -319,7 +319,7 @@ only pick components and set harmless keys (`schema/runtime-preset-keys`: branch
 context...), never what code runs: otherwise a prompt could reach around every allowlist with a
 `:cmd`.
 
-A catalog entry may point env vars at k8s Secrets (`:secret-env`), read only from contexts in
+A catalog entry, or a repo preset's own one-shot, may point env vars at k8s Secrets (`:secret-env`), read only from contexts in
 `:allow-secret-contexts`. A preset can switch them on (`:use-secret-env true`) but not change what
 runs with them, which could print them. Values reach the process env only, masked in `/api/logs`
 (what the MCP `logs` tool reads).

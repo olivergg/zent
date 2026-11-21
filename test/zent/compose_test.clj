@@ -2,7 +2,8 @@
   "Engine-level composition tests, against a synthetic catalog."
   (:require [clojure.test :refer [deftest is testing]]
             [zent.branch]
-            [zent.compose :as compose]))
+            [zent.compose :as compose]
+            [zent.schema :as schema]))
 
 (def catalog
   {:defaults {:org "acme" :jdk-home "/opt/jdk"}
@@ -161,7 +162,15 @@
                             (compose/resolve-preset (assoc-in c [:presets :q] {:p.check {:mode :on}}) :q))))
     (testing "given another preset referring to it, then it's an unknown component there"
       (is (thrown-with-msg? clojure.lang.ExceptionInfo #":deps names unknown component\(s\) \[:p.check\]"
-                            (compose/resolve-preset (assoc-in c [:presets :q] {:api {:mode :on :deps [:p.check]}}) :q))))))
+                            (compose/resolve-preset (assoc-in c [:presets :q] {:api {:mode :on :deps [:p.check]}}) :q))))
+    (testing "given a :secret-env, then even its own preset can't change what runs with it"
+      (let [s (assoc-in c [:components :p.check :secret-env] {"ID" {:context "c" :namespace "n" :secret "s" :key "k"}})]
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"it reads secrets"
+                              (compose/resolve-preset (assoc-in s [:presets :p :p.check :scripts] ["./env"]) :p)))
+        (testing "and its secrets come from the catalog's :allow-secret-contexts only"
+          (is (thrown-with-msg? clojure.lang.ExceptionInfo #"aren't in :allow-secret-contexts"
+                                (let [r (compose/resolve-preset (assoc-in s [:presets :p :p.check :use-secret-env] true) :p)]
+                                  (schema/check-secret-contexts! :p.check (:p.check r))))))))))
 
 (deftest source-env-test
   (let [seed {:kind :one-shot :repo "db" :scripts ["./seed.sh"]

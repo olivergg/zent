@@ -82,10 +82,11 @@
 
 (def ^:private secret-entries
   "Env vars read from k8s Secrets at deploy time (zent.secrets/secret-env!),
-  on kinds that take an :env. :secret-env is the catalog's pointer - where
-  to read - and only :use-secret-env (off by default) is a preset's to set;
+  on kinds that take an :env. :secret-env is the pointer - where to read -
+  set where the component is defined (the catalog, or a repo preset's own
+  one-shot); only :use-secret-env (off by default) is an override's to set;
   see catalog-only-keys/secret-safe-overrides."
-  [[:secret-env {:optional true :description "Env vars read from a k8s Secret at deploy time, {VAR {:context :namespace :secret :key}}: where to read, the catalog's only. Off until :use-secret-env."}
+  [[:secret-env {:optional true :description "Env vars read from a k8s Secret at deploy time, {VAR {:context :namespace :secret :key}}: where to read, set where the component is defined, never by an override. Off until :use-secret-env."}
     [:map-of :string [:map
                       [:context k8s-name]
                       [:namespace k8s-name]
@@ -196,8 +197,9 @@
     :services :exclude :profiles :permanent :keep-warm :use-secret-env})
 
 (def local-one-shot-refused
-  "Keys a preset-local one-shot may not set, beyond catalog-only-keys: it lives and dies with its preset."
-  #{:permanent :keep-warm})
+  "Keys a preset-local one-shot may not set: the catalog's allowlists, and what would outlive its preset. Its
+  :secret-env is allowed - reviewed with its script in the same file, still bounded by :allow-secret-contexts."
+  #{:allow-k8s-contexts :allow-secret-contexts :permanent :keep-warm})
 
 (def secret-safe-overrides
   "All any preset may set on a component that reads secrets: nothing that

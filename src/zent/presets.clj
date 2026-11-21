@@ -34,8 +34,8 @@
     (compose/run (expand-home spec))))
 
 (defn- check-locals!
-  "Refuses a {:one-shots :run} preset that isn't one, or a local one-shot that could outlive its preset or read
-  secrets."
+  "Refuses a {:one-shots :run} preset that isn't one, or a local one-shot that could outlive its preset or set the
+  catalog's allowlists."
   [preset-name {:keys [one-shots run] :as spec}]
   (let [fail #(throw (ex-info (str "preset " (name preset-name) ": " %) {:preset preset-name}))]
     (when-not (map? spec) (fail "a vector of component names and override maps, or {:one-shots :run}"))
@@ -47,7 +47,7 @@
         (fail (str ":one-shots maps names without a dot to one-shot configs, got " (pr-str short))))
       (when-not (contains? #{nil :one-shot} (:kind cfg))
         (fail (str short " is " (:kind cfg) ": only one-shots are local")))
-      (when-let [ks (seq (filter (some-fn schema/catalog-only-keys schema/local-one-shot-refused) (keys cfg)))]
+      (when-let [ks (seq (filter schema/local-one-shot-refused (keys cfg)))]
         (fail (str short " sets " (vec ks) " - not on a preset-local one-shot"))))))
 
 (defn read-repo-spec
