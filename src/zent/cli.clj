@@ -282,21 +282,17 @@
 (defn- component-of
   "The component `s` names in the running stack `view`: <preset>/<short> or <preset>.<short> for a preset's own
   one-shot, or <short> alone when the running preset has one by that name (zent.naming)."
-  [view s]
-  (let [known (set (map keyword (keys (:components view))))
-        k (naming/parse-name s)
-        local (some-> (:preset view) (naming/local-key k))]
-    (cond (known k) k
-          (and local (known local)) local
-          :else k)))
+  [{:keys [preset components]} s]
+  (let [k (naming/parse-name s)
+        local (some-> preset (naming/local-key k))]
+    (if (and (not (components k)) local (components local)) local k)))
 
 (defn- check-components!
   "The components `names` name in the running stack (component-of), or fails naming those it doesn't run."
   [d names]
   (let [view (client/request d :get "/api/view")
-        ks (mapv #(component-of view %) names)
-        known (set (map keyword (keys (:components view))))]
-    (when-let [unknown (seq (remove known ks))]
+        ks (mapv #(component-of view %) names)]
+    (when-let [unknown (seq (remove (:components view) ks))]
       (fail! (format "not in the running stack: %s" (str/join ", " (map naming/display-name unknown)))))
     ks))
 
@@ -345,10 +341,10 @@
 
 (defn rebase! [component]
   (let [d (daemon!)
-        [k] (check-components! d [component])]
-    (let [queued (client/request d :post (str "/api/rebase/" (name k)))
-          view (client/await! d queued print-change)]
-      (println (rebase-message view (keyword (str (:id queued))))))))
+        [k] (check-components! d [component])
+        queued (client/request d :post (str "/api/rebase/" (name k)))
+        view (client/await! d queued print-change)]
+    (println (rebase-message view (keyword (str (:id queued)))))))
 
 (defn prune-refusal
   "Why `worktrees prune` can't tell what's unused, or nil: `unresolved` presets may use any worktree,

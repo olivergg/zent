@@ -184,7 +184,7 @@
    :k8s "Pre-built manifests applied to a k8s cluster - not implemented yet. Reaching it locally is a separate :process running kubectl port-forward."})
 
 (def catalog-only-keys
-  "Keys no preset may set: they bound what presets can do."
+  "Keys no preset may override: they bound what presets can do."
   #{:allow-k8s-contexts :allow-secret-contexts :secret-env})
 
 (def runtime-preset-keys

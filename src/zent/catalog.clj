@@ -41,10 +41,10 @@
                               (.getPath f) (vec dotted))
                       {:file (.getPath f) :components (vec dotted)})))
     (let [repo (without-clashes (presets/load-repo-files (io/file dir "presets")) (:components catalog))
-          owners (apply merge {} (map :owners (vals repo)))
+          owners (into {} (mapcat :owners) (vals repo))
           found (observing-locals (checks/discover dir) owners)]
       (cond-> (-> (dissoc catalog :owners)
-                  (update :components merge (apply merge {} (map :components (vals repo))))
+                  (update :components merge (into {} (mapcat :components) (vals repo)))
                   (assoc :presets (update-vals repo :overlay) :dir (.getCanonicalPath (io/file dir))))
         (seq owners) (assoc :owners owners)
         (seq found) (assoc :checks found)))))
