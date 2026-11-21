@@ -32,13 +32,16 @@ preset may only choose components and set :branch/:image/:port/:context/
 :namespace-style keys (and :permanent/:keep-warm), never what code runs
 (:cmd, :env, ...); contexts outside the catalog's allowlists
 are refused. :use-secret-env true switches a component to the real
-credentials its catalog entry points at, if it declares any.")
+credentials its catalog entry points at, if it declares any. A
+<preset>.<name> component (shown <preset>/<name>) is a one-shot of that
+catalog preset's own: only it runs it, a saved preset can't name it.")
 
 (defn- catalog-description [ctx]
-  (let [{:keys [defaults components]} (cli/catalog ctx)]
+  (let [{:keys [defaults components owners]} (cli/catalog ctx)]
     (with-out-str
       (pp/pprint {:defaults defaults
                   :components components
+                  :owners owners
                   :kind-fields (schema/describe-kinds)}))))
 
 (defn- prop [type description] {:type type :description description})

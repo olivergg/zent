@@ -115,7 +115,10 @@
   to its sources (pin-sources). Pure: no source resolution, no secrets read,
   no processes started, so this is what tests and a UI can call freely."
   [catalog preset-name]
-  (let [{:keys [components presets defaults]} (schema/validate-catalog! catalog)
+  (let [{:keys [components presets defaults owners]} (schema/validate-catalog! catalog)
+        ;; a preset's own one-shots (zent.catalog :owners) are its alone: named or referred to by it only
+        visible? #(contains? #{nil preset-name} (get owners %))
+        known (set (filter visible? (keys components)))
         ;; the registry is checked closed, before any merging: a typo'd key
         ;; in a hand-written entry should be named, not silently ignored
         _ (schema/validate-registry! components)
@@ -124,6 +127,10 @@
                                     {:preset preset-name :known (vec (keys presets))})))
         resolved (into {}
                        (map (fn [[k over]]
+                              (when-not (visible? k)
+                                (throw (ex-info (format "preset %s names %s, private to preset %s"
+                                                        (name preset-name) k (name (get owners k)))
+                                                {:preset preset-name :component k :owner (get owners k)})))
                               (let [base (or (get components k)
                                              (throw (ex-info (str "preset " preset-name
                                                                   " references unknown component " k)
@@ -135,7 +142,7 @@
                                                      (str "it reads secrets, only " (vec (sort schema/secret-safe-overrides))
                                                           " may be set there")))
                                 (let [cfg (schema/validate-component! k (update (merge defaults base over) :deps vec))]
-                                  (refuse-unknown-refs! k cfg (set (keys components)))
+                                  (refuse-unknown-refs! k cfg known)
                                   [k cfg]))))
                        overlay)]
     ;; a second pass: pinning a :source-env needs its sources' resolved cfgs

@@ -14,7 +14,9 @@ smaller change.
 2. **Jolt only.** Deps stay Jolt-native. Look in jolt-lang (`~/.jolt/gitlibs/`) before
    calling a JVM API missing; a new dep needs a need nothing there serves.
 3. **Values, not objects.** Catalog, preset, resolved cfg and handle are plain EDN. A preset
-   is an overlay map, never an expression. A handle is persisted as is
+   is an overlay map, never an expression. One-shots a repo preset declares (`:one-shots`) are
+   loaded into the catalog as `<preset>.<name>` (`zent.naming`), owned by it (`:owners`): the
+   engine runs them as any component, only that preset may name them. A handle is persisted as is
    (`zent.session/describe`), so a later daemon adopts it and `zent teardown` still stops it.
 4. **A kind is multimethods on `:kind`:** `deploy-kind!`, plus `build-kind!`, `already-running?`,
    `follow-logs!` and `zent.lifecycle/stop!` when it has something to build, check, follow or

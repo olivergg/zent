@@ -195,6 +195,10 @@
   #{:mode :kind :deps :branch :from :port :image :context :namespace
     :services :exclude :profiles :permanent :keep-warm :use-secret-env})
 
+(def local-one-shot-refused
+  "Keys a preset-local one-shot may not set, beyond catalog-only-keys: it lives and dies with its preset."
+  #{:permanent :keep-warm})
+
 (def secret-safe-overrides
   "All any preset may set on a component that reads secrets: nothing that
   changes what runs with them, which could print them into a log."
@@ -251,6 +255,8 @@
     [:map-of :keyword [:map [:kind :keyword]]]]
    [:presets {:description "Not written in catalog.edn: read from presets/<name>.edn."}
     [:map-of :keyword [:map-of :keyword [:map-of :keyword :any]]]]
+   [:owners {:optional true :description "Not written in catalog.edn: each preset-local one-shot's preset (presets/<name>.edn :one-shots), {<preset>.<short> preset}."}
+    [:map-of :keyword :keyword]]
    [:checks {:optional true :description "Not written in catalog.edn: found under checks/<preset>/."}
     [:map-of :keyword [:vector [:map [:name :keyword] [:ns :symbol]]]]]
    [:dir {:optional true :description "Not written in catalog.edn: the dir it was loaded from."}

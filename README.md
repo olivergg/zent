@@ -220,6 +220,18 @@ A preset is a vector of component names. A map right after a name overrides that
                       :url "http://localhost:8080/health/readiness"}}]
 ```
 
+A one-shot only one scenario needs (its seed, its reset) can live in that preset rather than the
+catalog: the preset is then a map, `:run` the vector above.
+
+```clojure
+{:one-shots {:seed {:repo "webapp" :scripts ["./scripts/seed.clj"] :deps [:webapp]}}
+ :run [:webapp-deps :webapp :seed]}
+```
+
+It is `<preset>.seed` to zent (`zent reload <preset>/seed`, or `seed` while that preset runs),
+private to its preset - no other may name it - and gone with it. What several presets share, or a
+one-shot reading secrets, stays in the catalog.
+
 Why EDN rather than JSON or YAML:
 
 - **Comments**, which JSON lacks. A catalog uses them to say why each value is what it is.

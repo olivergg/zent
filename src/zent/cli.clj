@@ -20,6 +20,7 @@
             ;; the built-in kinds' defmethods: a data catalog requires nothing
             [zent.kinds]
             [zent.logs :as logs]
+            [zent.naming :as naming]
             [zent.presets :as presets]
             [zent.session :as session]
             [zent.shell :as shell]
@@ -171,14 +172,22 @@
   "The catalog plus the user's own presets - re-read on every call, so a
   long-lived caller (zent.mcp) sees a preset it just saved."
   [ctx]
-  (let [mine (into {} (filter (fn [[p overlay]]
+  (let [c (let [c (:catalog ctx)] (if (fn? c) (c) c))
+        owning (set (vals (:owners c)))
+        mine (into {} (filter (fn [[p overlay]]
                                 ;; a file edited by hand gets the same rule as one saved here
-                                (try (presets/check-runtime-overlay! p overlay) true
+                                (try (presets/check-runtime-overlay! p overlay)
+                                     ;; nor may it take over a catalog preset's own one-shots
+                                     (when (owning p)
+                                       (throw (ex-info (format "user preset %s: the catalog's own runs one-shots only it may"
+                                                               (name p))
+                                                       {:preset p})))
+                                     true
                                      (catch clojure.lang.ExceptionInfo e
                                        (binding [*out* *err*] (println "ignoring" (ex-message e)))
                                        false))))
                    (presets/load-files (preset-dir ctx)))]
-    (update (let [c (:catalog ctx)] (if (fn? c) (c) c)) :presets merge mine)))
+    (update c :presets merge mine)))
 
 (defn- open-browser!
   "Best-effort `open` (macOS) or `xdg-open` (Linux) - a dashboard nobody looks
@@ -242,14 +251,15 @@
 ;; the dashboard's wording and rules (zent.ui.render, zent.ui.state), so the two never disagree
 
 (defn- print-change [n kind old new]
-  (println (format "  %-28s %s -> %s" (name n) (if old (render/label-of kind old) "-") (render/label-of kind new))))
+  (println (format "  %-28s %s -> %s" (naming/display-name n) (if old (render/label-of kind old) "-")
+                   (render/label-of kind new))))
 
 (defn- print-view [{:keys [preset members components]}]
   (println "preset:" (or preset "none"))
   (let [comps (update-vals components #(-> % (update :kind keyword) (update :status keyword)))]
     (doseq [[n {:keys [kind status permanent error]}]
             (sort-by key (state/shown-components {:components comps :members (map keyword members)}))]
-      (println (str/trimr (format "  %-28s %-17s %-10s %s%s" (name n) (name kind) (render/label-of kind status)
+      (println (str/trimr (format "  %-28s %-17s %-10s %s%s" (naming/display-name n) (name kind) (render/label-of kind status)
                                   (if permanent "permanent " "")
                                   (if (and error (render/error-shown? status)) error "")))))))
 
@@ -269,10 +279,26 @@
       (fail! (format "unknown preset %s - known: %s" (name preset)
                      (str/join ", " (sort (map name (keys known)))))))))
 
-(defn- check-components! [d names]
-  (let [known (set (keys (:components (client/request d :get "/api/view"))))]
-    (when-let [unknown (seq (remove known (map keyword names)))]
-      (fail! (format "not in the running stack: %s" (str/join ", " (map name unknown)))))))
+(defn- component-of
+  "The component `s` names in the running stack `view`: <preset>/<short> or <preset>.<short> for a preset's own
+  one-shot, or <short> alone when the running preset has one by that name (zent.naming)."
+  [view s]
+  (let [known (set (map keyword (keys (:components view))))
+        k (naming/parse-name s)
+        local (some-> (:preset view) (naming/local-key k))]
+    (cond (known k) k
+          (and local (known local)) local
+          :else k)))
+
+(defn- check-components!
+  "The components `names` name in the running stack (component-of), or fails naming those it doesn't run."
+  [d names]
+  (let [view (client/request d :get "/api/view")
+        ks (mapv #(component-of view %) names)
+        known (set (map keyword (keys (:components view))))]
+    (when-let [unknown (seq (remove known ks))]
+      (fail! (format "not in the running stack: %s" (str/join ", " (map naming/display-name unknown)))))
+    ks))
 
 (defn apply! [ctx preset]
   (check-preset! ctx preset)
@@ -293,22 +319,21 @@
 (defn stop! [names]
   (let [d (daemon!)]
     (if (seq names)
-      (do (check-components! d names)
-          ;; all queued first: the last id covers the whole batch, events from the first's :seq
-          (let [queued (mapv #(client/request d :post (str "/api/stop/" (name %))) names)]
-            (print-view (client/await! d {:id (:id (peek queued)) :seq (:seq (first queued))}
-                                       print-change))))
+      (let [ks (check-components! d names)
+            ;; all queued first: the last id covers the whole batch, events from the first's :seq
+            queued (mapv #(client/request d :post (str "/api/stop/" (name %))) ks)]
+        (print-view (client/await! d {:id (:id (peek queued)) :seq (:seq (first queued))} print-change)))
       (run-command! d "/api/stop-all"))))
 
 (defn reload! [component]
-  (let [d (daemon!)]
-    (check-components! d [component])
-    (run-command! d (str "/api/reload/" (name component)))))
+  (let [d (daemon!)
+        [k] (check-components! d [component])]
+    (run-command! d (str "/api/reload/" (name k)))))
 
 (defn sync! [component]
-  (let [d (daemon!)]
-    (check-components! d [component])
-    (run-command! d (str "/api/sync/" (name component)))))
+  (let [d (daemon!)
+        [k] (check-components! d [component])]
+    (run-command! d (str "/api/sync/" (name k)))))
 
 (defn rebase-message
   "What rebase command `id` (its key in `view`) did, or throws why not: done with neither message nor
@@ -319,9 +344,9 @@
                  "the daemon didn't run it - `zent shutdown`, then `zent apply <preset>`, and try again"))))
 
 (defn rebase! [component]
-  (let [d (daemon!)]
-    (check-components! d [component])
-    (let [queued (client/request d :post (str "/api/rebase/" (name component)))
+  (let [d (daemon!)
+        [k] (check-components! d [component])]
+    (let [queued (client/request d :post (str "/api/rebase/" (name k)))
           view (client/await! d queued print-change)]
       (println (rebase-message view (keyword (str (:id queued))))))))
 
@@ -387,17 +412,17 @@
   (let [c (catalog ctx)]
     (doseq [[n {:keys [kind deps permanent context use-secret-env secret-env]}]
             (sort-by key (presets/validate! c preset (get-in c [:presets preset])))]
-      (println (str/trimr (format "  %-28s %-17s %s" (name n) (name kind)
+      (println (str/trimr (format "  %-28s %-17s %s" (naming/display-name n) (name kind)
                                   (str/join " " (cond-> []
                                                   permanent (conj "permanent")
                                                   context (conj (str "context " context))
                                                   use-secret-env (conj (str "secrets from " (str/join "," (distinct (map :context (vals secret-env))))))
-                                                  (seq deps) (conj (str "waits for " (str/join ", " (map name deps)))))))))))
+                                                  (seq deps) (conj (str "waits for " (str/join ", " (map naming/display-name deps)))))))))))
   ;; what an apply would change, from what the running daemon has up
   (when-let [{:keys [redeploy] :as p} (some-> (live) (client/request :get (str "/api/preview/" (name preset))) :plan)]
-    (let [row (fn [k label] (when (seq (k p)) [[label (str/join ", " (map name (k p)))]]))
+    (let [row (fn [k label] (when (seq (k p)) [[label (str/join ", " (map naming/display-name (k p)))]]))
           lines (concat (row :stop "stop") (row :keep-warm "keep warm")
-                        (for [[n why] redeploy] ["redeploy" (str (name n) " (" why ")")])
+                        (for [[n why] redeploy] ["redeploy" (str (naming/display-name n) " (" why ")")])
                         (row :start "start") (row :unchanged "unchanged"))]
       (println "\nApplied now, it would:")
       (if (seq lines)
@@ -489,10 +514,16 @@
 (defn- print-log [component lines]
   (if (seq lines)
     (run! println lines)
-    (println (format "no log for %s - has it been started?" (name component)))))
+    (println (format "no log for %s - has it been started?" (naming/display-name component)))))
+
+(defn- log-component
+  "The component `s` names (component-of, against the running stack if any, else as typed)."
+  [s]
+  (if-let [d (live)] (component-of (client/request d :get "/api/view") s) (naming/parse-name s)))
 
 (defn logs! [component n]
-  (print-log component (logs/tail (keyword component) n)))
+  (let [k (log-component component)]
+    (print-log k (logs/tail k n))))
 
 (defn redacted-logs!
   "logs! for a reader who mustn't see secrets (zent.mcp): through the daemon,
@@ -500,12 +531,13 @@
   component that reads no secrets is served from the file directly. Plain
   text either way: colour codes are noise to an agent."
   [ctx component n]
-  (if-let [d (live)]
-    (print-log component (take-last n (:lines (client/request d :get (str "/api/logs/" (name component))))))
-    (if (get-in (catalog ctx) [:components (keyword component) :secret-env])
-      (fail! (format "%s reads secrets - its log is only served through a running zent serve, which masks them"
-                     (name component)))
-      (print-log component (map logs/strip-ansi (logs/tail (keyword component) n))))))
+  (let [k (log-component component)]
+    (if-let [d (live)]
+      (print-log k (take-last n (:lines (client/request d :get (str "/api/logs/" (name k))))))
+      (if (get-in (catalog ctx) [:components k :secret-env])
+        (fail! (format "%s reads secrets - its log is only served through a running zent serve, which masks them"
+                       (naming/display-name k)))
+        (print-log k (map logs/strip-ansi (logs/tail k n)))))))
 
 (defn- print-help! [ctx verb]
   ;; a broken catalog mustn't keep the help from showing

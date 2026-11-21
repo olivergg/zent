@@ -149,6 +149,20 @@
                             (resolve {:kind :one-shot :repo "api" :scripts ["x"]
                                       :source-env {"DIR" {:component :nope}}}))))))
 
+(deftest preset-local-test
+  (let [c (-> catalog
+              (assoc-in [:components :p.check] {:kind :one-shot :repo "db" :scripts ["./c"] :deps [:db]})
+              (assoc :owners {:p.check :p})
+              (assoc-in [:presets :p] {:db {:mode :on} :p.check {:mode :on}}))]
+    (testing "given its own preset, then its one-shot resolves"
+      (is (= [:db] (:deps (:p.check (compose/resolve-preset c :p))))))
+    (testing "given another preset naming it, then it's refused as private"
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"private to preset p"
+                            (compose/resolve-preset (assoc-in c [:presets :q] {:p.check {:mode :on}}) :q))))
+    (testing "given another preset referring to it, then it's an unknown component there"
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #":deps names unknown component\(s\) \[:p.check\]"
+                            (compose/resolve-preset (assoc-in c [:presets :q] {:api {:mode :on :deps [:p.check]}}) :q))))))
+
 (deftest source-env-test
   (let [seed {:kind :one-shot :repo "db" :scripts ["./seed.sh"]
               :source-env {"UI_DIR" {:component :ui :path "src"}

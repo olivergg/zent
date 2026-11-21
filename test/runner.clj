@@ -6,6 +6,7 @@
          '[zent.schema-test]
          '[zent.compose-test]
          '[zent.presets-test]
+         '[zent.naming-test]
          '[zent.catalog-test]
          '[zent.shell-test]
          '[zent.commands-test]
@@ -45,7 +46,7 @@
 (let [{:keys [fail error]} (binding [logs/*dir* (str (System/getProperty "java.io.tmpdir")
                                                      "/zent-test-logs-" (System/currentTimeMillis))]
                              (t/run-tests 'zent.schema-test 'zent.compose-test
-                                        'zent.presets-test 'zent.catalog-test
+                                        'zent.presets-test 'zent.naming-test 'zent.catalog-test
                                         'zent.shell-test 'zent.commands-test
                                         'zent.kinds-test 'zent.topo-test 'zent.lifecycle-test
                                         'zent.source-test 'zent.logs-test 'zent.session-test 'zent.watch-test 'zent.engine-test

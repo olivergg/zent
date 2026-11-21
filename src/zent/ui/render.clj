@@ -8,6 +8,7 @@
   free). `esc` is the one thing that has to be right: :error/:repo/...
   carry subprocess- and catalog-sourced text."
   (:require [clojure.string :as str]
+            [zent.naming :as naming]
             [zent.source :as source]
             [zent.usage :as usage]))
 
@@ -523,10 +524,10 @@
          (apply str
                 (map (fn [[n {:keys [kind status description error confirm] :as shot}]]
                        (str "<span class=\"shot\" data-shot=\"" (esc (name n)) "\" data-state=\"" (shot-state-of shot) "\" title=\""
-                            (esc (str (name n) " - " (label-of kind status)
+                            (esc (str (naming/display-name n) " - " (label-of kind status)
                                       (when description (str "\n" description))
                                       (when (and error (error-shown? status)) (str "\n" error))))
-                            "\"><i></i><span>" (esc (name n)) "</span>"
+                            "\"><i></i><span>" (esc (naming/label n)) "</span>"
                             (when (and (not preview?) (can-reload? status) (not= :deploying status))
                               (str "<button type=\"button\" class=\"act run\" title=\"" (if (= :on-demand status) "Run" "Run again") "\" hx-post=\"/api/reload/"
                                    (esc (name n)) "\" hx-swap=\"none\" hx-disabled-elt=\"this\""
@@ -543,13 +544,13 @@
     (str
      metal-light
      (ear c)
-     "<span class=\"head\"><span class=\"name\">" (esc (name cname)) "</span>"
+     "<span class=\"head\"><span class=\"name\">" (esc (naming/label cname)) "</span>"
      "<span class=\"led\" title=\"" (esc (label-of (:kind c) status)) "\"></span></span>"
      (when permanent
        "<span class=\"permanent\" title=\"Permanent: stays up across preset switches, stop-everything and zent exiting - only its own Stop reaches it\">Permanent</span>")
      "<span class=\"kind\">" (esc (kind-line c)) "</span>"
      (port-sockets c)
-     (when-let [dep (:waits-for c)] (str "<span class=\"note wait\">Waits for " (esc (name dep)) "</span>"))
+     (when-let [dep (:waits-for c)] (str "<span class=\"note wait\">Waits for " (esc (naming/label dep)) "</span>"))
      (facts c cd-title)
      ;; the display: its state and how long, then its load when it runs - smoked glass on the plate
      (when-not (:preview? c)
@@ -597,7 +598,7 @@
      (if (= :one-shot kind)
        (str metal-light (ear c) "<span class=\"capsule\" data-state=\"" (shot-state-of c) "\" title=\""
             (esc (str/join "\n" (remove nil? [description (when (seq scripts) (str "runs " (str/join " → " (map script-name scripts))))])))
-            "\"><i></i><span class=\"name\">" (esc (name cname)) "</span>"
+            "\"><i></i><span class=\"name\">" (esc (naming/label cname)) "</span>"
             "<span class=\"state\">"
             ;; until it runs: what it is to the stack, rather than "waiting"
             (cond (not (#{:waiting :stopped :off :on-demand} status)) (str (esc (label-of kind status)) (clock c))
@@ -716,7 +717,7 @@
           {:keys [branch behind base wanted-branch off?] :as chip} (git-chip c)
           row (fn [k v & [cls]] (str "<div class=\"row\"><span>" k "</span><span" (when cls (str " class=\"" cls "\"")) ">" v "</span></div>"))
           section (fn [title & rows] (when-let [rows (seq (remove nil? rows))] (str "<h3>" title "</h3><div class=\"rows\">" (apply str rows) "</div>")))
-          names #(if (seq %) (esc (str/join ", " (map name %))) "nothing")
+          names #(if (seq %) (esc (str/join ", " (map naming/label %))) "nothing")
           act (fn [cls label path & [confirm]]
                 (str "<button type=\"button\" class=\"btn " cls "\" hx-post=\"" path (esc (name cname)) "\" hx-swap=\"none\" hx-disabled-elt=\"this\""
                      (when confirm (str " hx-confirm=\"" (esc confirm) "\"")) ">" label "</button>"))]
@@ -724,7 +725,7 @@
            "<div class=\"head\"><span class=\"kind\">" (esc (kind-line c)) "</span>"
            "<span class=\"led\" data-state=\"" (cond (#{:up :external :done} status) "up" (= :deploying status) "starting"
                                                       (error-shown? status) "failed" :else "idle") "\"></span></div>"
-           "<h2 class=\"title\">" (esc (name cname)) "</h2>"
+           "<h2 class=\"title\" title=\"" (esc (naming/display-name cname)) "\">" (esc (naming/label cname)) "</h2>"
            "<div class=\"kind" (when (error-shown? status) " bad") "\">"
            (esc (or (when (error-shown? status) error) (label-of kind status))) (clock c) "</div>"
            "<div class=\"btns\">"

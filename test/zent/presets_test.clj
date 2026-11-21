@@ -13,8 +13,32 @@
 
 (deftest read-spec-test
   (is (= {:db {:mode :on :port 1}} (presets/read-spec "[:db {:port 1}]")))
-  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"a preset is a vector"
-                        (presets/read-spec "{:db {}}"))))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"a preset is a vector" (presets/read-spec ":db")))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"a user preset can't declare :one-shots"
+                        (presets/read-spec "{:one-shots {} :run [:db]}"))))
+
+(deftest read-repo-spec-test
+  (testing "given a vector, then it's read-spec's overlay"
+    (is (= {:overlay {:db {:mode :on}}} (presets/read-repo-spec :p "[:db]"))))
+  (testing "given :one-shots, then each is <preset>.<short>, a one-shot owned by the preset, refs renamed too"
+    (is (= {:overlay {:db {:mode :on} :p.seed {:mode :on} :p.check {:mode :on :deps [:p.seed]}}
+            :components {:p.seed {:kind :one-shot :repo "db" :scripts ["./s"] :deps [:db] :attached-to :db}
+                         :p.check {:kind :one-shot :repo "db" :scripts ["./c"] :deps [:p.seed]}}
+            :owners {:p.seed :p :p.check :p}}
+           (presets/read-repo-spec :p "{:one-shots {:seed {:repo \"db\" :scripts [\"./s\"] :deps [:db] :attached-to :db}
+                                                    :check {:repo \"db\" :scripts [\"./c\"] :deps [:seed]}}
+                                        :run [:db :seed :check {:deps [:seed]}]}"))))
+  (testing "refused: another kind, catalog-only or lasting keys, an unknown key, :kind set in :run, a dotted name"
+    (doseq [[text why] [["{:one-shots {:s {:kind :process :repo \"r\"}} :run [:s]}" #"only one-shots are local"]
+                        ["{:one-shots {:s {:repo \"r\" :secret-env {}}} :run [:s]}" #"not on a preset-local one-shot"]
+                        ["{:one-shots {:s {:repo \"r\" :permanent true}} :run [:s]}" #"not on a preset-local one-shot"]
+                        ["{:one-shots {} :run [] :extra 1}" #"unknown key"]
+                        ["{:one-shots {:s {:repo \"r\"}} :run [:s {:kind :process}]}" #"sets :kind on its own one-shot"]
+                        ["{:one-shots {:a.b {:repo \"r\"}} :run []}" #"names without a dot"]]]
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo why (presets/read-repo-spec :p text)) text)))
+  (testing "a preset with a dot in its name can't declare :one-shots"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"can't have a dot"
+                          (presets/read-repo-spec :p.q "{:one-shots {} :run []}")))))
 
 (deftest user-presets-test
   (let [dir (str (System/getProperty "java.io.tmpdir") "/zent-presets-test-" (System/currentTimeMillis))]

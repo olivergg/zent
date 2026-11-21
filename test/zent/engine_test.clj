@@ -228,6 +228,14 @@
     (testing "when stopping everything, then warm ones stop too, permanent stays"
       (is (= [:db :old :warm] (:stop (engine/plan catalog nil {:active active :handles handles})))))))
 
+(deftest plan-preset-local-test
+  (testing "given a preset's own one-shot running, when planning another preset, then it's stopped"
+    (let [catalog {:components {:db {:kind :external} :p.seed {:kind :external}}
+                   :owners {:p.seed :p}
+                   :presets {:p {:db {:mode :on} :p.seed {:mode :on}} :q {:db {:mode :on}}}}
+          active (compose/resolve-preset catalog :p)]
+      (is (= [:p.seed] (:stop (engine/plan catalog :q {:active active :handles {:db :h :p.seed :h}})))))))
+
 (deftest switch-preset-keep-warm-test
   (let [catalog {:components {:broker {:kind :external :keep-warm true}
                               :app {:kind :external :deps [:broker]}

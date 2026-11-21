@@ -10,6 +10,8 @@ let selected = null;
 let previewing = null;
 let previewData = null;
 function activeData() { return previewing ? previewData : view; }
+// a component's name as shown: a preset's own one-shot (<preset>.<name>) without its preset, the one on screen
+const label = (name) => name.slice(name.indexOf(".") + 1);
 // A stopped component of the preset is part of the picture: shown unless turned
 // off, persisted like the rail width/zoom below.
 let showStopped = localStorage.getItem("zent.showStopped") !== "false";
@@ -43,7 +45,7 @@ function noteChanges(components) {
     if (!(name in seenStatus)) { if (primed) arrivedAt[name] = now; }
     else if (seenStatus[name] !== s) {
       changedAt[name] = now;
-      if (s === "failed") toast("failed", name + " failed", c.error, name);
+      if (s === "failed") toast("failed", label(name) + " failed", c.error, name);
     }
     seenStatus[name] = s;
   }
@@ -913,7 +915,7 @@ function renderLogs() {
     b.style.setProperty("--c", colorOf(name));
     b.setAttribute("aria-pressed", String(sel.includes(name)));
     b.title = "click: only this one (again: all) · ctrl/⌘-click: add or remove";
-    b.textContent = name;
+    b.textContent = label(name);
     b.onclick = (e) => pickLog(name, e);
     pills.appendChild(b);
   }
@@ -1648,7 +1650,7 @@ document.body.addEventListener("htmx:configRequest", (e) => { e.detail.headers["
    so Enter can't fire it - Esc or a click outside. */
 function askConfirm({ name, question, action, anchor }) {
   const d = document.getElementById("confirm");
-  document.getElementById("confirm-name").textContent = name;
+  document.getElementById("confirm-name").textContent = label(name);
   document.getElementById("confirm-msg").textContent = question;
   document.getElementById("confirm-go").textContent = action[0].toUpperCase() + action.slice(1);
   const W = 300, r = anchor?.getBoundingClientRect();

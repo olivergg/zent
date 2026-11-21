@@ -60,6 +60,26 @@
     (is (= "usage: zent preset save <name> <edn> | delete <name> - zent help preset"
            (try (#'cli/dispatch ctx "preset" ["save"] #{}) (catch Exception e (ex-message e)))))))
 
+(deftest preset-local-names-test
+  (let [view {:preset "p" :components {:db {} :p.seed {}}}]
+    (testing "given a running preset's own one-shot, then it's named in full, either form, or by its short name"
+      (is (= :p.seed (#'cli/component-of view "p/seed") (#'cli/component-of view "p.seed")
+             (#'cli/component-of view "seed")))
+      (is (= :db (#'cli/component-of view "db")))))
+  (testing "given a user preset named like a catalog preset that owns one-shots, then it's ignored"
+    (let [dir (str (System/getProperty "java.io.tmpdir") "/zent-cli-local-" (System/nanoTime))
+          c {:components {:db {:kind :external} :p.seed {:kind :external}} :owners {:p.seed :p}
+             :presets {:p {:db {:mode :on} :p.seed {:mode :on}}}}]
+      (clojure.java.io/make-parents (str dir "/p.edn"))
+      (spit (str dir "/p.edn") "[:db]")
+      (spit (str dir "/q.edn") "[:db]")
+      (let [presets (:presets (binding [*err* (java.io.StringWriter.)]
+                                (cli/catalog {:catalog c :name :t :preset-dir dir})))]
+        (is (= {:db {:mode :on} :p.seed {:mode :on}} (:p presets)) "the catalog's own stays")
+        (is (= {:db {:mode :on}} (:q presets)) "another user preset loads"))))
+  (testing "a preset's own one-shot reads <preset>/<short> in the CLI"
+    (is (str/starts-with? (with-out-str (#'cli/print-change :p.seed :one-shot nil :deploying)) "  p/seed "))))
+
 (deftest print-view-like-the-dashboard-test
   (let [out (with-out-str
               (#'cli/print-view {:preset "p" :members ["api" "seed"]

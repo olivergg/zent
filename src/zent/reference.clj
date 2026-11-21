@@ -55,6 +55,11 @@
        (str "A preset names components, each with keys overriding its catalog entry:\n\n"
             "- a repo preset (`presets/<name>.edn`, reviewed): any key but " (keys-str schema/catalog-only-keys) ";\n"
             "- your preset (`zent preset save`, the MCP's `save_preset`): only " (keys-str schema/runtime-preset-keys) ";\n"
-            "- on a component with a `:secret-env`, either one: only " (keys-str schema/secret-safe-overrides) ".")]))))
+            "- on a component with a `:secret-env`, either one: only " (keys-str schema/secret-safe-overrides) ".\n\n"
+            "A repo preset may also declare one-shots only it runs: `{:one-shots {<name> {...}} :run [...]}`, `:run` "
+            "being the vector above, naming them like any component. Each is a `:kind :one-shot` (implied), named "
+            "`<preset>.<name>` (shown `<preset>/<name>`), private to its preset (no other may name or refer to it), "
+            "with a one-shot's keys but " (keys-str (into schema/catalog-only-keys schema/local-one-shot-refused))
+            ". Your presets can't declare any.")]))))
 
 (defn -main [] (println (markdown)))

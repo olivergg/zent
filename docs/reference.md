@@ -10,6 +10,7 @@ Generated from `src/zent/schema.clj` - don't edit: `jolt run -m zent.reference >
 | `:defaults` | map |  | Keys merged under every component (below). |
 | `:components` | map | yes | The components, {name {:kind ... & its keys}}. |
 | `:presets` | map | yes | Not written in catalog.edn: read from presets/\<name>.edn. |
+| `:owners` | map |  | Not written in catalog.edn: each preset-local one-shot's preset (presets/\<name>.edn :one-shots), {\<preset>.\<short> preset}. |
 | `:checks` | map |  | Not written in catalog.edn: found under checks/\<preset>/. |
 | `:dir` | string |  | Not written in catalog.edn: the dir it was loaded from. |
 | `:max-parallel` | int |  | Components deployed at once (3 by default). |
@@ -152,3 +153,5 @@ A preset names components, each with keys overriding its catalog entry:
 - a repo preset (`presets/<name>.edn`, reviewed): any key but `:allow-k8s-contexts` `:allow-secret-contexts` `:secret-env`;
 - your preset (`zent preset save`, the MCP's `save_preset`): only `:branch` `:context` `:deps` `:exclude` `:from` `:image` `:keep-warm` `:kind` `:mode` `:namespace` `:permanent` `:port` `:profiles` `:services` `:use-secret-env`;
 - on a component with a `:secret-env`, either one: only `:branch` `:deps` `:from` `:kind` `:mode` `:use-secret-env`.
+
+A repo preset may also declare one-shots only it runs: `{:one-shots {<name> {...}} :run [...]}`, `:run` being the vector above, naming them like any component. Each is a `:kind :one-shot` (implied), named `<preset>.<name>` (shown `<preset>/<name>`), private to its preset (no other may name or refer to it), with a one-shot's keys but `:allow-k8s-contexts` `:allow-secret-contexts` `:keep-warm` `:permanent` `:secret-env`. Your presets can't declare any.

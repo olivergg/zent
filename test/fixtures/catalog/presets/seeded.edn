@@ -1,0 +1,3 @@
+;; a preset declaring a one-shot only it runs: seeded.seed, shown seeded/seed
+{:one-shots {:seed {:repo "db" :scripts ["./seed.sh"] :deps [:db] :attached-to :db}}
+ :run [:db :seed]}

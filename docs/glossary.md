@@ -37,6 +37,7 @@ you get, not how zent does it.
 | Word | Means |
 |---|---|
 | **preset** | a scenario: which components run, with their overrides; `presets/<name>.edn` in the catalog |
+| **a preset's own one-shot** | declared in `presets/<name>.edn` `:one-shots`: `<preset>.<name>` inside zent, shown `<preset>/<name>`, run by that preset only |
 | **your preset** | one saved with `zent preset save` (or the MCP server) in `~/.config/zent/presets/<catalog>/`: limited to picking components and their branch, ports, images… never what code runs | 
 | **apply** | switch the running stack to a preset: start what it names, stop what it doesn't (but `:permanent` and `:keep-warm`) |
 
