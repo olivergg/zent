@@ -2,7 +2,8 @@
   "Readiness probing - waiting for something to answer before dependents
   proceed. A spec is data, {:type :http-poll
   :url \"...\"}; nil means nothing to wait for."
-  (:require [zent.shell :as shell]))
+  (:require [zent.logs :as logs]
+            [zent.shell :as shell]))
 
 (defn- http-ok?
   "One GET. --max-time: a server that accepts but never answers (an IDE-run
@@ -16,11 +17,11 @@
   "Polls `url` until it answers or `timeout-ms` elapses - every 250ms at first, doubling up to `interval-ms`:
   what starts fast counts as up when it is, a slow start isn't polled hard."
   [url & {:keys [interval-ms timeout-ms] :or {interval-ms 2000 timeout-ms 60000}}]
-  (let [deadline (+ (System/currentTimeMillis) timeout-ms)]
+  (let [deadline (+ (logs/now-ms) timeout-ms)]
     (loop [wait (min 250 interval-ms)]
       (cond
         (http-ok? url) true
-        (> (System/currentTimeMillis) deadline)
+        (> (logs/now-ms) deadline)
         (throw (ex-info (str "Timed out waiting for " url) {:url url}))
         :else (do (sleep! wait) (recur (min (* 2 wait) interval-ms)))))))
 

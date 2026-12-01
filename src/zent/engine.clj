@@ -53,8 +53,8 @@
   [name cfg]
   (if (::built cfg)
     cfg
-    (let [t0 (System/currentTimeMillis)]
-      (merge cfg (build-kind! name cfg) {::built true ::build-ms (- (System/currentTimeMillis) t0)}))))
+    (let [t0 (logs/now-ms)]
+      (merge cfg (build-kind! name cfg) {::built true ::build-ms (- (logs/now-ms) t0)}))))
 
 (defmulti follow-logs!
   "Starts following what a deployed `handle`'s containers print, into `name`'s
@@ -98,9 +98,9 @@
 
     :else
     (let [cfg (built name cfg)
-          t1 (System/currentTimeMillis)
+          t1 (logs/now-ms)
           handle (deploy-kind! name cfg)
-          t2 (System/currentTimeMillis)]
+          t2 (logs/now-ms)]
       (try (probe/wait-ready! name readiness)
            (catch Exception e
              ;; a failed deploy records no handle: a spawned process would run on
@@ -111,7 +111,7 @@
       ;; build-ms, not timed here: a reload builds before stopping the old version (reload!)
       (let [build-ms (::build-ms cfg 0)
             line (format "[%s] deployed in %s - build %s, start %s, ready %s" name
-                         (logs/elapsed (+ build-ms (- (System/currentTimeMillis) t1)))
+                         (logs/elapsed (+ build-ms (- (logs/now-ms) t1)))
                          (logs/elapsed build-ms) (logs/elapsed (- t2 t1)) (logs/since t2))]
         (println line)
         (logs/append! name line))
@@ -412,7 +412,7 @@
       (stop! name))
     (when (seq stop) (session/drop-components! session-path stop))
     (if preset-name
-      (let [t0 (System/currentTimeMillis)]
+      (let [t0 (logs/now-ms)]
         (println "Resolving preset:" preset-name)
         ;; the stops only touched unneeded ones: p's deploy half still holds
         (try (deploy-plan! p st deploy-fn session-path on-resolved (:max-parallel catalog) on-skipped)

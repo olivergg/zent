@@ -71,10 +71,16 @@
           (< s 60) (str s "s")
           :else (str (quot s 60) "m" (format "%02d" (rem s 60)) "s"))))
 
+(defn now-ms
+  "A clock for durations, in ms: nanoTime only moves forward, where the wall clock can jump (NTP, waking from
+  sleep). Meaningless as a date."
+  []
+  (quot (System/nanoTime) 1000000))
+
 (defn since
-  "elapsed since `start` (System/currentTimeMillis)."
+  "elapsed since `start` (now-ms)."
   [start]
-  (elapsed (- (System/currentTimeMillis) start)))
+  (elapsed (- (now-ms) start)))
 
 (defn- bytes-from [f from]
   (with-open [in (java.io.FileInputStream. f)] (.skip in from) (.readAllBytes in)))
