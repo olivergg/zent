@@ -85,3 +85,7 @@
           proc (shell/spawn! "ls /definitely-not-a-real-path" :log-file path)]
       (.waitFor proc)
       (is (some #(re-find #"definitely-not-a-real-path" %) (logs/tail :child 20))))))
+
+(deftest elapsed-test
+  (testing "a duration as a person reads it"
+    (is (= ["450ms" "3s" "59s" "2m14s" "60m00s"] (map logs/elapsed [450 3999 59000 134000 3600000])))))

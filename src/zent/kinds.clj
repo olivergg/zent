@@ -78,7 +78,11 @@
   [name cmd {:keys [allow-parallel]} opts]
   (if allow-parallel
     (run-or-throw! name cmd opts)
-    (locking local-commands-lock (run-or-throw! name cmd opts))))
+    (let [t0 (System/currentTimeMillis)]
+      (locking local-commands-lock
+        (when (>= (- (System/currentTimeMillis) t0) 1000)
+          (println (format "[%s] waited %s for the local commands lock" name (logs/since t0))))
+        (run-or-throw! name cmd opts)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Log followers: a stack's containers print to docker/k8s, not to zent - a

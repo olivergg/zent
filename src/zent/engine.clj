@@ -94,13 +94,22 @@
     (do (println (format "[%s] on demand - `zent reload %s` runs it" name (clojure.core/name name))) nil)
 
     :else
-    (let [handle (deploy-kind! name (built name cfg))]
+    (let [t0 (System/currentTimeMillis)
+          cfg (built name cfg)
+          t1 (System/currentTimeMillis)
+          handle (deploy-kind! name cfg)
+          t2 (System/currentTimeMillis)]
       (try (probe/wait-ready! name readiness)
            (catch Exception e
              ;; a failed deploy records no handle: a spawned process would run on
              ;; untracked, holding its port. Converging kinds are left as is.
              (when (instance? Process handle) (lifecycle/down! [handle]))
              (throw e)))
+      ;; where a deploy's time goes - what any performance work starts from
+      (let [line (format "[%s] deployed in %s - build %s, start %s, ready %s" name (logs/since t0)
+                         (logs/elapsed (- t1 t0)) (logs/elapsed (- t2 t1)) (logs/since t2))]
+        (println line)
+        (logs/append! name line))
       handle)))
 
 (defn- pid-alive?
@@ -398,9 +407,11 @@
       (stop! name))
     (when (seq stop) (session/drop-components! session-path stop))
     (if preset-name
-      (do (println "Resolving preset:" preset-name)
-          ;; the stops only touched unneeded ones: p's deploy half still holds
-          (deploy-plan! p st deploy-fn session-path on-resolved (:max-parallel catalog) on-skipped))
+      (let [t0 (System/currentTimeMillis)]
+        (println "Resolving preset:" preset-name)
+        ;; the stops only touched unneeded ones: p's deploy half still holds
+        (try (deploy-plan! p st deploy-fn session-path on-resolved (:max-parallel catalog) on-skipped)
+             (finally (println (format "apply %s: %s" (name preset-name) (logs/since t0))))))
       ;; deploy-plan! calls on-resolved itself - here it's called with what's
       ;; left (permanent components only), so the UI's :preset label clears
       (when on-resolved (on-resolved nil (:active @st))))))

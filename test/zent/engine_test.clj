@@ -1,5 +1,6 @@
 (ns zent.engine-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [zent.compose :as compose]
             [zent.engine :as engine]
             [zent.lifecycle :as lifecycle]
@@ -510,6 +511,14 @@
         (is (= [[:svc {:url "u"}]] @waited))
         (is (.isAlive proc))
         (finally (.destroy proc)))))
+
+  (testing "and its log says where its time went: build, start, ready"
+    (binding [logs/*dir* (str (System/getProperty "java.io.tmpdir") "/zent-deploy-timing-" (System/currentTimeMillis))]
+      (let [proc (with-redefs [probe/wait-ready! (fn [_ _] true)]
+                   (engine/deploy-component! :svc {:kind ::spawned :mode :on :readiness {:url "u"}}))]
+        (try
+          (is (re-find #"\[:svc\] deployed in \S+ - build \S+, start \S+, ready \S+" (str/join "\n" (logs/tail :svc 5))))
+          (finally (.destroy proc))))))
 
   (testing "a spawned process that never gets ready is stopped, not leaked untracked"
     (let [spawned (atom nil)]

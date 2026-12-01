@@ -63,6 +63,19 @@
     (spit (log-file component) (cond-> text (not (str/ends-with? text "\n")) (str "\n"))
           :append true)))
 
+(defn elapsed
+  "`ms` as a person reads a duration: 450ms, 3s, 2m14s."
+  [ms]
+  (let [s (quot ms 1000)]
+    (cond (< ms 1000) (str ms "ms")
+          (< s 60) (str s "s")
+          :else (str (quot s 60) "m" (format "%02d" (rem s 60)) "s"))))
+
+(defn since
+  "elapsed since `start` (System/currentTimeMillis)."
+  [start]
+  (elapsed (- (System/currentTimeMillis) start)))
+
 (defn- bytes-from [f from]
   (with-open [in (java.io.FileInputStream. f)] (.skip in from) (.readAllBytes in)))
 
