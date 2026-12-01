@@ -39,6 +39,16 @@
   {"FORCE_COLOR" "1" "CLICOLOR_FORCE" "1"
    "QUARKUS_CONSOLE_COLOR" "true" "SPRING_OUTPUT_ANSI_ENABLED" "always"})
 
+(defn- telling-line
+  "The line of a failed command's output tail that says why: the first one naming an error with more than the
+  word (a build's error comes first, its \"to resume, run...\" advice after), else the last line."
+  [lines]
+  (let [lines (remove str/blank? (map logs/strip-ansi lines))]
+    (or (first (filter #(and (re-find #"(?i)error|denied|exception|failed|refused" %)
+                             (<= 3 (count (re-seq #"\b[A-Za-z]{3,}\b" (str/replace % #"(?i)error" "")))))
+                       lines))
+        (last lines))))
+
 (defn- run-or-throw!
   "Runs `cmd` in `dir`, throwing ex-info naming the component on a non-zero
   exit. Output goes to the component's log, not zent's stdout, so a `mvn
@@ -52,9 +62,10 @@
         offset (.length (java.io.File. (str log-file)))
         {:keys [exit]} (shell/run-logged! cmd :dir dir :env (merge color-env env) :log-file log-file)]
     (when-not (zero? exit)
-      (throw (ex-info (format "%s failed: `%s` exited %d" name (shell/display cmd) exit)
-                      {:component name :cmd cmd :exit exit
-                       :err (str/join "\n" (take-last 20 (:lines (logs/read-last name offset))))})))
+      (let [tail (take-last 20 (:lines (logs/read-last name offset)))]
+        (throw (ex-info (str (format "%s failed: `%s` exited %d" name (shell/display cmd) exit)
+                             (some->> (telling-line tail) (str "\n  - ")))
+                        {:component name :cmd cmd :exit exit :err (str/join "\n" tail)}))))
     nil))
 
 ;; Local builds and scripts share the filesystem (~/.m2, node_modules, a

@@ -344,3 +344,17 @@
           (testing "and both are asked for colour, the Logs tab renders it - unless the component says otherwise"
             (is (= "1" (build-env "CLICOLOR_FORCE") (run-env "CLICOLOR_FORCE")))
             (is (= "0" (build-env "FORCE_COLOR") (run-env "FORCE_COLOR")))))))))
+
+(deftest telling-line-test
+  (let [telling #'zent.kinds/telling-line]
+    (testing "given a build's failure, then its error, not the advice after it"
+      (is (= "[ERROR] /x/T.java:[750,16] the switch expression does not cover all possible input values"
+             (telling ["[INFO] compiling" "[ERROR] COMPILATION ERROR : "
+                       "[ERROR] /x/T.java:[750,16] the switch expression does not cover all possible input values"
+                       "[ERROR] -> [Help 1]" "[ERROR] " "[ERROR]   mvn <args> -rf :app"]))))
+    (testing "given compose's pull failure, in colour, then that line, plain"
+      (is (= "Error response from daemon: pull access denied for x"
+             (telling [" Image x Pulling " "\u001B[31mError response from daemon: pull access denied for x\u001B[0m"]))))
+    (testing "given no error line, then the last one; given nothing, nil"
+      (is (= "exit status 3" (telling ["starting" "exit status 3" ""])))
+      (is (nil? (telling []))))))
