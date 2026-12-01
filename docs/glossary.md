@@ -58,7 +58,7 @@ A component's, the keyword in the code and the API; shown as its label, a one-sh
 | `off` | (not run) | not part of this run (`:mode :off`) | |
 | `failed` | | its deploy failed, or it died | |
 | `unready` | | running, its readiness failing | |
-| `skipped` | | left out by an apply: a dependency failed | |
+| `skipped` | | left out by an apply: a dependency failed - deployed once a reload brings that one up | |
 | `external` | up | an `:external` one, its readiness passing | |
 
 A run as a whole (the dashboard's LED): `failed` if one is failed or unready, else `starting` or `stopping` while one

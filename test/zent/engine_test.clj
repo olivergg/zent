@@ -1019,3 +1019,39 @@
       (is (true? (verified-alive? {:kind :k8s :component :front} {:kind :k8s}))))
     (with-redefs [engine/already-running? (fn [_ _] false)]
       (is (false? (verified-alive? {:kind :k8s :component :front} {:kind :k8s}))))))
+
+(deftest skipped-dependents-test
+  (testing "given :a back up, then what waited on it deploys - transitively - but not what also waits on another
+            one still down, nor what runs already"
+    (is (= #{:b :c}
+           (set (keys (#'engine/skipped-dependents
+                       {:active {:a {} :b {:deps [:a]} :c {:deps [:b]} :d {:deps [:a :x]} :x {} :e {:deps [:a]}}
+                        :handles {:a :h :e :h}}
+                       :a)))))))
+
+(deftest serve-reload-deploys-skipped-dependents-test
+  (testing "given :b skipped because :a failed, when :a is reloaded and comes up, then :b deploys"
+    (let [catalog {:components {:a {:kind :process :cmd "run"} :b {:kind :process :cmd "run" :deps [:a]}}
+                   :presets {:p {:a {:mode :on} :b {:mode :on}}}}
+          control (atom [])
+          handled (atom [])
+          deployed (atom [])
+          a-broken (atom true)
+          serving (future
+                    (with-redefs [lifecycle/down! (fn [hs] {:stopped hs :errors []})]
+                      (engine/serve! catalog :initial-preset :p :poll-ms 5 :control control
+                                     :session-path (str (System/getProperty "java.io.tmpdir") "/zent-serve-skipped-test.edn")
+                                     :deploy-fn (fn [n _]
+                                                  (when (and (= :a n) @a-broken) (throw (ex-info "a broke" {})))
+                                                  (swap! deployed conj n)
+                                                  {:kind :external :component n})
+                                     :on-handled #(swap! handled into %))))]
+      (try
+        (Thread/sleep 100)
+        (is (= [] @deployed))
+        (reset! a-broken false)
+        (swap! control conj {:action :reload :name :a :id 1})
+        (loop [i 0] (when (and (empty? @handled) (< i 300)) (Thread/sleep 10) (recur (inc i))))
+        (is (= [:a :b] @deployed))
+        (is (nil? (:error (first @handled))))
+        (finally (swap! control conj {:action :shutdown :id 99}) (deref serving 3000 nil))))))

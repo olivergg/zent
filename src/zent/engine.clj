@@ -237,6 +237,20 @@
     (when (and (map? old) (:follower old) (not= (:follower old) (:follower handle)))
       (lifecycle/stop-follower! (assoc old :component name)))))
 
+(defn- skipped-dependents
+  "{name cfg} of the active components nothing runs (an apply skipped them, or they failed) that depend on
+  `name`, transitively, and on nothing else that's down: what its coming up lets deploy."
+  [{:keys [active handles]} name]
+  (let [down? #(and (contains? active %) (not (contains? handles %)))
+        waiting (filter (comp down? key) active)]
+    (loop [found {}]
+      (let [more (filter (fn [[n {:keys [deps]}]]
+                           (and (not (found n))
+                                (some #(or (= name %) (found %)) deps)
+                                (every? #(or (found %) (not (down? %))) deps)))
+                         waiting)]
+        (if (empty? more) found (recur (into found more)))))))
+
 (defn- busy? [st name]
   (let [b (:busy @st)] (boolean (or (b ::all) (b name)))))
 
@@ -606,7 +620,12 @@
                               ;; thrown so the command reports it (`zent reload` exits non-zero), as a
                               ;; parked one's deploy-into! does; submit! catches it, the loop runs on
                               (if ok
-                                (put-handle! st name handle)
+                                (do (put-handle! st name handle)
+                                    (when-let [waiting (not-empty (skipped-dependents @st name))]
+                                      (println (format "[%s] up - deploying what waited on it: %s"
+                                                       name (str/join ", " (map clojure.core/name (sort (keys waiting))))))
+                                      (deploy-into! (partial put-handle! st) (topo/topo-sort waiting) deploy-fn session-path
+                                                    (:max-parallel @catalog-ref) on-skipped)))
                                 (throw (ex-info (format "%s: reload failed: %s" (clojure.core/name name) error) {}))))))))
         ;; queues `run` as a job over `names` (::all for an apply), reporting
         ;; `commands` handled - with :error if it threw - once it's done
