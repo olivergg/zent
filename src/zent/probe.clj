@@ -10,16 +10,19 @@
   [url]
   (zero? (:exit (shell/sh! ["curl" "-sf" "--max-time" "5" url]))))
 
+(defn- sleep! [ms] (Thread/sleep (long ms)))
+
 (defn wait-http-ready!
-  "Polls `url` until it answers or `timeout-ms` elapses."
+  "Polls `url` until it answers or `timeout-ms` elapses - every 250ms at first, doubling up to `interval-ms`:
+  what starts fast counts as up when it is, a slow start isn't polled hard."
   [url & {:keys [interval-ms timeout-ms] :or {interval-ms 2000 timeout-ms 60000}}]
   (let [deadline (+ (System/currentTimeMillis) timeout-ms)]
-    (loop []
+    (loop [wait (min 250 interval-ms)]
       (cond
         (http-ok? url) true
         (> (System/currentTimeMillis) deadline)
         (throw (ex-info (str "Timed out waiting for " url) {:url url}))
-        :else (do (Thread/sleep (long interval-ms)) (recur))))))
+        :else (do (sleep! wait) (recur (min (* 2 wait) interval-ms)))))))
 
 (defn- check-type! [{:keys [type] :as spec}]
   (when-not (= :http-poll type)

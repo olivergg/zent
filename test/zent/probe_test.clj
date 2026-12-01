@@ -18,3 +18,11 @@
   (testing "given :timeout-s, a positive integer of seconds"
     (is (m/validate schema/Readiness {:type :http-poll :url "http://x" :timeout-s 600}))
     (is (not (m/validate schema/Readiness {:type :http-poll :url "http://x" :timeout-s 0})))))
+
+(deftest wait-http-ready-backoff-test
+  (testing "given a slow start, then polled at 250ms, doubling up to the interval"
+    (let [sleeps (atom []) polls (atom 0)]
+      (with-redefs [zent.probe/http-ok? (fn [_] (> (swap! polls inc) 6))
+                    zent.probe/sleep! #(swap! sleeps conj %)]
+        (is (true? (probe/wait-http-ready! "http://x"))))
+      (is (= [250 500 1000 2000 2000 2000] @sleeps)))))
