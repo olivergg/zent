@@ -51,7 +51,10 @@
   "`cfg` once built - build-kind!'s facts merged in, marked ::built so the
   deploy-component! a reload! ends with doesn't build again."
   [name cfg]
-  (if (::built cfg) cfg (merge cfg (build-kind! name cfg) {::built true})))
+  (if (::built cfg)
+    cfg
+    (let [t0 (System/currentTimeMillis)]
+      (merge cfg (build-kind! name cfg) {::built true ::build-ms (- (System/currentTimeMillis) t0)}))))
 
 (defmulti follow-logs!
   "Starts following what a deployed `handle`'s containers print, into `name`'s
@@ -94,8 +97,7 @@
     (do (println (format "[%s] on demand - `zent reload %s` runs it" name (clojure.core/name name))) nil)
 
     :else
-    (let [t0 (System/currentTimeMillis)
-          cfg (built name cfg)
+    (let [cfg (built name cfg)
           t1 (System/currentTimeMillis)
           handle (deploy-kind! name cfg)
           t2 (System/currentTimeMillis)]
@@ -106,8 +108,11 @@
              (when (instance? Process handle) (lifecycle/down! [handle]))
              (throw e)))
       ;; where a deploy's time goes - what any performance work starts from
-      (let [line (format "[%s] deployed in %s - build %s, start %s, ready %s" name (logs/since t0)
-                         (logs/elapsed (- t1 t0)) (logs/elapsed (- t2 t1)) (logs/since t2))]
+      ;; build-ms, not timed here: a reload builds before stopping the old version (reload!)
+      (let [build-ms (::build-ms cfg 0)
+            line (format "[%s] deployed in %s - build %s, start %s, ready %s" name
+                         (logs/elapsed (+ build-ms (- (System/currentTimeMillis) t1)))
+                         (logs/elapsed build-ms) (logs/elapsed (- t2 t1)) (logs/since t2))]
         (println line)
         (logs/append! name line))
       handle)))
