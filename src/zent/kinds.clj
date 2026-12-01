@@ -5,7 +5,8 @@
 
   Every method here may assume it should actually run - zent.engine's
   deploy-component! peels off anything not :mode :on before dispatch."
-  (:require [clojure.string :as str]
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [zent.commands :as commands]
             [zent.engine :as engine]
             [zent.k8s :as k8s]
@@ -194,15 +195,38 @@
         opts (compose-opts cfg)]
     (fully-running? dir opts (or (seq (:services (::engine/handle cfg))) (known-services name dir opts)))))
 
+(def ^:dynamic *build-stamps*
+  "Where each component's last successful build is recorded. Dynamic so tests can redirect it."
+  (str (System/getenv "HOME") "/.cache/zent/builds"))
+
+(defn- build-stamp
+  "What a build in `dir` depends on: its commit, its uncommitted changes, the command and its env. nil outside
+  a git checkout: no cache then."
+  [dir build-cmd env]
+  (let [git #(shell/sh! (into ["git" "-C" dir] %))
+        head (git ["rev-parse" "HEAD"])]
+    (when (zero? (:exit head))
+      (pr-str [dir (:out head) (:out (git ["status" "--porcelain"])) build-cmd (into (sorted-map) env)]))))
+
 (defn- build-in-source!
   "build-kind! for a kind with an optional :build-cmd run in its source dir,
-  which it hands on to deploy-kind!."
-  [name {:keys [repo build-cmd env] :as cfg}]
+  which it hands on to deploy-kind!. Skipped when nothing it depends on changed
+  since its last successful build (build-stamp) and `output`, if given, is still
+  there - an apply after a preset switch doesn't rebuild what it already built."
+  [name {:keys [repo build-cmd env] :as cfg} & [output]]
   ;; a refused secret context fails before a long build, not after
   (schema/check-secret-contexts! name cfg)
   (let [dir (when repo (source-dir cfg))]
     (when build-cmd
-      (run-local! name build-cmd cfg {:dir dir :env env :label "-build"}))
+      (let [stamp (when dir (build-stamp dir build-cmd env))
+            stamp-file (io/file *build-stamps* (str (clojure.core/name name) ".edn"))]
+        (if (and stamp (not engine/*rebuild*) (.exists stamp-file) (= stamp (slurp stamp-file))
+                 (or (nil? output) (.exists (io/file dir output))))
+          (println (format "[%s] build skipped - nothing changed since the last one (`zent reload %s` rebuilds)"
+                           name (clojure.core/name name)))
+          (do (io/delete-file stamp-file true)
+              (run-local! name build-cmd cfg {:dir dir :env env :label "-build"})
+              (when stamp (io/make-parents stamp-file) (spit stamp-file stamp))))))
     {::dir dir}))
 
 (defmethod engine/build-kind! :docker-compose [name cfg] (build-in-source! name cfg))
@@ -289,7 +313,8 @@
 
 (defmethod engine/build-kind! :quarkus-app
   [name cfg]
-  (build-in-source! name (assoc cfg :build-cmd (commands/quarkus-build-cmd) :env (quarkus-full-env cfg))))
+  (build-in-source! name (assoc cfg :build-cmd (commands/quarkus-build-cmd) :env (quarkus-full-env cfg))
+                    "target/quarkus-app/quarkus-run.jar"))
 
 (defmethod engine/deploy-kind! :quarkus-app
   [name {:keys [port jdk-home] :as cfg}]

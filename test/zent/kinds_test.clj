@@ -358,3 +358,31 @@
     (testing "given no error line, then the last one; given nothing, nil"
       (is (= "exit status 3" (telling ["starting" "exit status 3" ""])))
       (is (nil? (telling []))))))
+
+(deftest build-cache-test
+  (with-tmp-repo
+    (fn [root dir]
+      (let [git! #(shell/sh! (into ["git" "-C" dir "-c" "user.name=t" "-c" "user.email=t@t"] %&))
+            builds (atom 0)
+            cfg {:kind :process :repo "r" :build-cmd "build" :zent.kinds/dir dir}
+            build! (fn [& [c]] (reset! builds 0) (engine/build-kind! :svc (merge cfg c)) (pos? @builds))]
+        (git! "init" "-q") (spit (str dir "/a") "1") (git! "add" "a") (git! "commit" "-qm" "a")
+        (binding [zent.kinds/*build-stamps* (str root "/builds")]
+          (with-redefs [shell/run-logged! (fn [& _] (swap! builds inc) {:exit 0})]
+            (testing "given a first build, then it runs; given nothing changed, then it's skipped"
+              (is (build!))
+              (is (not (build!))))
+            (testing "given another command, then it rebuilds"
+              (is (build! {:build-cmd "other"}))
+              (is (build!)))
+            (testing "given an uncommitted change, then a commit, then each rebuilds"
+              (spit (str dir "/a") "2")
+              (is (build!))
+              (git! "commit" "-qam" "b")
+              (is (build!))
+              (is (not (build!))))
+            (testing "given a reload, then it always builds"
+              (is (binding [engine/*rebuild* true] (build!))))
+            (testing "given no git repo, then it always builds"
+              (is (build! {:zent.kinds/dir root}))
+              (is (build! {:zent.kinds/dir root})))))))))

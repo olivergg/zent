@@ -47,6 +47,11 @@
 
 (defmethod build-kind! :default [_ _] nil)
 
+(def ^:dynamic *rebuild*
+  "true: a kind that skips an unchanged build (zent.kinds' build cache) builds anyway - a reload, asked for
+  by a person or a file change, always builds."
+  false)
+
 (defn- built
   "`cfg` once built - build-kind!'s facts merged in, marked ::built so the
   deploy-component! a reload! ends with doesn't build again."
@@ -224,7 +229,7 @@
   [name cfg deploy-fn current]
   (logs/append! name (format "\n--- reload %s ---" (java.util.Date.)))
   (try
-    (let [cfg (if (= :on (:mode cfg)) (built name cfg) cfg)]
+    (let [cfg (if (= :on (:mode cfg)) (binding [*rebuild* true] (built name cfg)) cfg)]
       (when (lifecycle/process-handle? current)
         (lifecycle/down! [current]))
       {:ok true :handle (deploy-fn name (assoc cfg ::run-now true))})
