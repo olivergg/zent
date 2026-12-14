@@ -24,6 +24,7 @@
             [zent.presets :as presets]
             [zent.session :as session]
             [zent.shell :as shell]
+            [zent.source :as source]
             [zent.ui.bridge :as bridge]
             [zent.ui.render :as render]
             [zent.ui.state :as state]
@@ -405,15 +406,18 @@
 
 (defn preview! [ctx preset]
   (check-preset! ctx preset)
-  (let [c (catalog ctx)]
-    (doseq [[n {:keys [kind deps permanent context use-secret-env secret-env]}]
-            (sort-by key (presets/validate! c preset (get-in c [:presets preset])))]
+  (let [c (catalog ctx)
+        resolved (sort-by key (presets/validate! c preset (get-in c [:presets preset])))]
+    (doseq [[n {:keys [kind deps permanent context use-secret-env secret-env]}] resolved]
       (println (str/trimr (format "  %-28s %-17s %s" (naming/display-name n) (name kind)
                                   (str/join " " (cond-> []
                                                   permanent (conj "permanent")
                                                   context (conj (str "context " context))
                                                   use-secret-env (conj (str "secrets from " (str/join "," (distinct (map :context (vals secret-env))))))
-                                                  (seq deps) (conj (str "waits for " (str/join ", " (map naming/display-name deps)))))))))))
+                                                  (seq deps) (conj (str "waits for " (str/join ", " (map naming/display-name deps))))))))))
+    (when-let [refusals (seq (keep (comp source/main-worktree-refusal val) resolved))]
+      (println "\nAn apply would refuse:")
+      (doseq [why refusals] (println "  " why))))
   ;; what an apply would change, from what the running daemon has up
   (when-let [{:keys [redeploy] :as p} (some-> (live) (client/request :get (str "/api/preview/" (name preset))) :plan)]
     (let [row (fn [k label] (when (seq (k p)) [[label (str/join ", " (map naming/display-name (k p)))]]))

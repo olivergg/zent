@@ -57,7 +57,14 @@
     (testing "given no :from, then origin's worktree - even when the main clone is on the branch"
       (with-redefs [zent.shell/sh! (on "feature/foo")
                     branch/resolve-worktree (fn [_ _ b _] (str "/wt/" b))]
-        (is (= "/wt/feature/foo" (source/resolve-source "some-repo" {:workspace-dir root :branch "feature/foo"})))))))
+        (is (= "/wt/feature/foo" (source/resolve-source "some-repo" {:workspace-dir root :branch "feature/foo"})))))
+    (testing "given a preview, then main-worktree-refusal says what an apply would refuse, without throwing"
+      (let [cfg {:repo "some-repo" :workspace-dir root :branch "feature/foo" :from :main-worktree}]
+        (with-redefs [zent.shell/sh! (on "main")]
+          (is (re-find #"must have feature/foo checked out - it has main" (source/main-worktree-refusal cfg)))
+          (is (nil? (source/main-worktree-refusal (assoc cfg :from :local-worktree))) "a worktree of zent's: nothing"))
+        (with-redefs [zent.shell/sh! (on "feature/foo")]
+          (is (nil? (source/main-worktree-refusal cfg))))))))
 
 (deftest resolve-source-not-found-test
   (testing "fails loudly with the clone hint when the repo isn't checked out"

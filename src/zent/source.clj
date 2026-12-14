@@ -40,6 +40,18 @@
   [cfg]
   (contains? worktree-from (from cfg)))
 
+(defn main-worktree-refusal
+  "Why `cfg` (or `dir`'s `repo`) can't run from its main worktree on `branch` - nil when it can, or isn't
+  :main-worktree. Read-only: what an apply would refuse, for a preview."
+  ([{:keys [repo workspace-dir branch] :as cfg}]
+   (when (= :main-worktree (from cfg))
+     (let [dir (main-clone-dir repo workspace-dir)]
+       (when (.isDirectory (java.io.File. dir)) (main-worktree-refusal dir repo branch)))))
+  ([dir repo branch]
+   (when-not (main-clone-on? dir branch)
+     (str repo ": :from :main-worktree runs " dir " as it is, which must have " branch " checked out - it has "
+          (or (current-branch dir) "no branch")))))
+
 (defn resolve-source
   ([repo] (resolve-source repo {}))
   ([repo {:keys [workspace-dir branch org] :as opts}]
@@ -59,11 +71,9 @@
 
        (not= :main-worktree mode) (branch/resolve-worktree dir repo branch mode)
 
-       (main-clone-on? dir branch) dir
-
-       :else (throw (ex-info (str repo ": :from :main-worktree runs " dir " as it is, which must have " branch " checked out - it has "
-                                  (or (current-branch dir) "no branch"))
-                             {:dir dir :hint (str "git -C " dir " checkout " branch)}))))))
+       :else (if-let [why (main-worktree-refusal dir repo branch)]
+               (throw (ex-info why {:dir dir :hint (str "git -C " dir " checkout " branch)}))
+               dir)))))
 
 (defn clone-dir "`cfg`'s main clone, whatever it runs from - no git call." [{:keys [repo workspace-dir]}]
   (main-clone-dir repo workspace-dir))
