@@ -112,6 +112,15 @@
   [c]
   (reset! catalog c))
 
+;; (fn []) the catalog as on disk - set by zent.ui.bridge when it has one
+(defonce catalog-fn (atom nil))
+
+(defn fresh-catalog!
+  "The catalog re-read from disk into `catalog` (as is without a catalog-fn): what a preview resolves, as an
+  apply does."
+  []
+  (if-let [f @catalog-fn] (set-catalog! (f)) @catalog))
+
 ;; ---------------------------------------------------------------------------
 ;; pure update helpers
 ;; ---------------------------------------------------------------------------

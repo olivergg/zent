@@ -582,6 +582,8 @@
     :catalog-ref    - atom holding the catalog, read on every :apply, so a
                       preset registered while running applies. Defaults to
                       `catalog`.
+    :catalog-fn     - (fn []) the catalog as on disk, read into :catalog-ref
+                      on every :apply.
     :on-ready       - (fn []) once adoption is done, before :initial-preset -
                       so nobody it announces the run to sees a half-adopted
                       stack.
@@ -595,7 +597,7 @@
                       checked out on disk or sample CPU/memory; errors logged."
   [catalog & {:keys [poll-ms quiet-ms max-ms session-path deploy-fn on-resolved
                      control on-handled on-stopping on-stop on-skipped on-seeded on-check initial-preset
-                     catalog-ref on-ready reload-catalog-and-code liveness-ms planner on-refresh refresh-ms]
+                     catalog-ref catalog-fn on-ready reload-catalog-and-code liveness-ms planner on-refresh refresh-ms]
              :or {poll-ms watch/default-poll-ms quiet-ms 200 max-ms 10000 liveness-ms 30000 refresh-ms 5000
                   session-path session/default-path
                   deploy-fn deploy-component!
@@ -619,7 +621,9 @@
                 (when-let [cfg (get-in @st [:active name])] (swap! st assoc-in [:parked name] cfg))
                 (stop-and-forget! st name on-stopping)
                 (on-stop name))
+        ;; an apply runs the catalog on disk: a preset edited since the daemon started counts
         apply! (fn [preset-name]
+                 (when catalog-fn (reset! catalog-ref (catalog-fn)))
                  (switch-preset! @catalog-ref preset-name st session-path deploy-fn on-resolved stop! on-skipped))
         _ (some-> planner (reset! #(plan-summary (plan @catalog-ref % @st))))
         persist! (fn [] (session/save! session-path (or initial-preset :serve) (seq (:handles @st))))

@@ -252,7 +252,7 @@
   branch, a delay or uncommitted files show while they're cheap to fix. Throws on a preset that
   doesn't resolve."
   [preset-name]
-  (let [catalog @state/catalog
+  (let [catalog (state/fresh-catalog!)
         resolved (compose/resolve-preset catalog preset-name)
         preview (state/set-preset state/empty-state preset-name resolved
                                   {:repo-url-template (get-in catalog [:defaults :repo-url-template])})]

@@ -40,6 +40,7 @@
                   on-check #'state/observe-liveness-check!}
              :as opts}]
   (state/set-catalog! catalog)
+  (reset! state/catalog-fn catalog-fn)
   (engine/serve! catalog
                 (assoc opts
                        :catalog-ref state/catalog

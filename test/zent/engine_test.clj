@@ -951,6 +951,23 @@
                        :deploy-fn (fn [_ cfg] (swap! deployed conj (:branch cfg)) {:kind :external})))
       (is (= ["old" "new"] @deployed)))))
 
+(deftest serve-apply-reads-the-catalog-on-disk-test
+  (testing "given a preset edited on disk while serving, when it's applied again, then it runs as edited -
+            no reload-catalog-and-code needed"
+    (let [on-disk (atom {:components {:svc {:kind :external :branch "old"}}
+                         :presets {:p {:svc {:mode :on}}}})
+          control (atom [])
+          deployed (atom [])]
+      (future (Thread/sleep 150)
+              (swap! on-disk assoc-in [:presets :p :svc :branch] "new")
+              (swap! control conj {:action :apply :preset :p})
+              (Thread/sleep 300) (swap! control conj {:action :shutdown}))
+      (with-redefs [lifecycle/down! (fn [_] nil)]
+        (engine/serve! @on-disk :catalog-fn #(deref on-disk) :initial-preset :p :poll-ms 5 :control control
+                       :session-path (str (System/getProperty "java.io.tmpdir") "/zent-apply-catalog-fn-test.edn")
+                       :deploy-fn (fn [_ cfg] (swap! deployed conj (:branch cfg)) {:kind :external})))
+      (is (= ["old" "new"] @deployed)))))
+
 (deftest serve-reload-catalog-and-code-test
   (testing "given a queued :reload-catalog-and-code, then serve! runs it, and a
             throwing one leaves the loop alive for the next command"

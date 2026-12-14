@@ -4,6 +4,19 @@
 
 (defn- step [s at components] (state/record-transitions at s (assoc s :components components)))
 
+(deftest fresh-catalog-test
+  (let [before [@state/catalog @state/catalog-fn]]
+    (try
+      (state/set-catalog! {:presets {:p {}}})
+      (testing "given no catalog-fn, then the running catalog as is"
+        (reset! state/catalog-fn nil)
+        (is (= {:presets {:p {}}} (state/fresh-catalog!))))
+      (testing "given a preset edited on disk, then the preview's catalog has it, and so does the running one"
+        (reset! state/catalog-fn (constantly {:presets {:p {:svc {:branch "new"}}}}))
+        (is (= "new" (get-in (state/fresh-catalog!) [:presets :p :svc :branch])))
+        (is (= "new" (get-in @state/catalog [:presets :p :svc :branch]))))
+      (finally (state/set-catalog! (first before)) (reset! state/catalog-fn (second before))))))
+
 (deftest request-git-test
   (let [queue! (fn [cfg] (state/request-git! :rebase :svc cfg)
                  (last @state/control))
